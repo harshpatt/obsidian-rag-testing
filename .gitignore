@@ -1,0 +1,19 @@
+# API keys — never commit this
+.env
+
+# FAISS index — built locally, not needed in repo
+index/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# OS files
+.DS_Store
+Thumbs.db
