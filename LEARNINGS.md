@@ -1,96 +1,91 @@
-# RAG Project — Learnings
+# What I learned building this RAG prototype
 
-Things I didn't know before building this. Adding to this as I go.
-
----
-
-## What is an Embedding?
-
-Computers can't understand words — only numbers. An embedding converts text into a list
-of ~384 numbers (called a vector) that captures the *meaning* of the text.
-
-The key insight: similar meaning = similar numbers (close vectors).
-
-```
-"overfitting"                    → [0.23, -0.41, 0.87, ...]
-"model memorizes training data"  → [0.21, -0.38, 0.91, ...]  ← similar meaning, close vector
-"banana"                         → [-0.92, 0.14, -0.33, ...]  ← unrelated, far away
-```
-
-This is why semantic search works — searching by meaning, not just keywords.
-If you search "model too complex", it finds chunks about "overfitting" even without
-the exact word.
-
-**Model used here:** `all-MiniLM-L6-v2` from HuggingFace — free, runs locally, 
-no API key needed. Outputs 384-dimensional vectors.
+This file is just for my own understanding. I am keeping the notes simple and adding to them as I go.
 
 ---
 
-## Why Split Notes into Chunks?
+## Embeddings
 
-Two reasons:
+An embedding turns text into numbers so similar meaning ends up close together in vector space.
 
-**1. LLMs have context limits** — you can't send 500 pages to DeepSeek at once.
-Even with large context windows, it gets expensive and slow.
+Example:
 
-**2. Precision** — a 500-char chunk specifically about CRISP-DM is more useful
-than a 10-page lecture file where CRISP-DM is mentioned once. Smaller = more targeted.
-
-**chunk_size=500** means each chunk is ~500 characters
-**chunk_overlap=50** means consecutive chunks share 50 characters at the edges
-→ so if an answer spans a chunk boundary, it doesn't get cut in half
-
----
-
-## What is FAISS?
-
-FAISS (Facebook AI Similarity Search) is a library for searching through vectors fast.
-
-Normal search: does this file contain the keyword "CRISP-DM"?
-FAISS search: which stored vectors are closest (most similar) to this question vector?
-
-It uses approximate nearest neighbor search — doesn't check every single vector,
-uses smart data structures to find close matches in milliseconds even with millions of vectors.
-
-We use it locally (no server, no API) — it's just a file saved to disk.
-
----
-
-## The Full RAG Flow
-
-```
-INGEST (run once):
-notes → split into chunks → embed each chunk → store vectors in FAISS
-
-ASK (every question):
-question → embed question → FAISS finds 4 closest chunks → 
-send {question + chunks} to LLM → LLM answers using only those chunks
+```text
+"overfitting"                   -> [0.23, -0.41, 0.87, ...]
+"model memorizes training data" -> [0.21, -0.38, 0.91, ...]
+"banana"                        -> [-0.92, 0.14, -0.33, ...]
 ```
 
-RAG = Retrieval Augmented Generation
-- Retrieval = finding the relevant chunks (FAISS)
-- Augmented = adding them to the prompt as context
-- Generation = the LLM generating an answer from that context
+That is why semantic search works. A question can still match a note even if the exact keyword is missing.
+
+In this project I used `all-MiniLM-L6-v2` because it is free, local, and easy to run.
 
 ---
 
-## What is LangChain Actually Doing?
+## Why chunking matters
 
-LangChain is just glue. It connects:
-- Document loaders (read files)
-- Text splitters (chunk them)  
-- Embedding models (vectorize)
-- Vector stores (FAISS)
-- LLMs (DeepSeek)
-- Prompt templates (structure the input)
+I cannot send my whole notes folder to the model every time.
 
-You could build all of this without LangChain — it would just be more code.
-LangChain gives you standard interfaces so these pieces swap out easily.
-(e.g. swap FAISS for Pinecone, or swap DeepSeek for OpenAI — one line change)
+Chunking helps for two reasons:
+1. smaller context is cheaper and faster
+2. retrieval is more precise when a chunk is focused on one topic
+
+In this project:
+- `chunk_size=500`
+- `chunk_overlap=50`
+
+The overlap helps when an idea sits near the boundary between two chunks.
 
 ---
 
-## What is the Pipe Operator `|` in ask.py?
+## FAISS
+
+FAISS stores embeddings and lets me search for the closest ones.
+
+Normal keyword search asks:
+- does this file contain the exact term?
+
+FAISS search asks:
+- which chunks are closest in meaning to this question?
+
+For this project, FAISS is just a local vector index saved on disk.
+
+---
+
+## Full flow
+
+```text
+Ingest:
+notes -> split into chunks -> embed chunks -> save in FAISS
+
+Ask:
+question -> embed question -> retrieve top 4 chunks -> send chunks + question to DeepSeek
+```
+
+RAG means retrieval augmented generation:
+- retrieval gets the useful chunks
+- augmented means those chunks are added to the prompt
+- generation is the model writing the answer
+
+---
+
+## What LangChain is doing here
+
+LangChain is mostly glue in this repo.
+
+It connects:
+- file loading
+- chunking
+- embeddings
+- FAISS retrieval
+- prompt template
+- model call
+
+I could write more of this manually, but LangChain makes the pipeline shorter and easier to swap around.
+
+---
+
+## The `|` operator in `ask.py`
 
 ```python
 chain = (
@@ -101,49 +96,46 @@ chain = (
 )
 ```
 
-This is LangChain's LCEL (LangChain Expression Language). The `|` chains steps together
-like a pipeline — output of one step becomes input of the next.
+I read that like a pipeline:
+1. retrieve chunks
+2. format them into text
+3. fill the prompt
+4. call the model
+5. turn the response into a plain string
 
-Reading it left to right:
-1. retriever | format_docs → find chunks, format them as text
-2. | PROMPT → inject context + question into the prompt template
-3. | llm → send to DeepSeek
-4. | StrOutputParser() → extract the text string from the response object
-
-Same idea as Unix pipes: `cat file.txt | grep "CRISP" | head -5`
+Same idea as Unix pipes, just inside LangChain.
 
 ---
 
-## Why temperature=0.3?
+## Why temperature is low
 
-Temperature controls how "creative" (random) the LLM is.
-- temperature=0 → always picks the most likely next token. Deterministic, factual.
-- temperature=1 → more random, more creative, sometimes hallucinates
-- temperature=0.3 → slightly creative but mostly factual
+I used `temperature=0.3` because this is a study tool.
 
-For a study assistant answering from notes, you want low temperature.
-You don't want it making stuff up — you want it to stick to what's in the context.
+I want answers to stay close to the notes, not get creative.
 
 ---
 
-## Why Does RAG Beat Just Asking DeepSeek Directly?
+## What this project still does badly
 
-Without RAG:
-- DeepSeek answers from training data (might be outdated or wrong for your specific notes)
-- Can't reference YOUR notes specifically
-- No sources shown
+Right now this is a small local prototype.
 
-With RAG:
-- DeepSeek only answers from YOUR notes
-- Shows exactly which file it got the answer from
-- If the answer isn't in your notes, it says so
+It still has a lot of limits:
+- no reranker
+- no evaluation set
+- no metadata filtering
+- no conversation memory
+- no UI
+- no check for whether retrieval was actually good
+
+It can also fail if the right chunk is not retrieved in the first place.
 
 ---
 
-## Things I Want to Learn Next
+## Things I still want to learn
 
-- [ ] How does cosine similarity actually calculate vector closeness?
-- [ ] What's the difference between FAISS and Pinecone (cloud vector DB)?
-- [ ] What is LangGraph and how is it different from LangChain?
-- [ ] How would I add memory so it remembers previous questions in the conversation?
-- [ ] What is a reranker and why does it improve RAG results?
+- [ ] cosine similarity in more detail
+- [ ] FAISS vs Pinecone
+- [ ] rerankers
+- [ ] better chunking strategies
+- [ ] basic RAG evaluation
+- [ ] when to use memory and when not to

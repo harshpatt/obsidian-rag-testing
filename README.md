@@ -1,24 +1,28 @@
 # Study Assistant
 
-A RAG (Retrieval Augmented Generation) tool I built to query my own study notes using natural language.
+Small CLI project for querying my own study notes with RAG.
 
-Built to understand how LLMs + vector search work in practice.
+I built it to understand how embeddings, retrieval, and prompting fit together in one simple pipeline.
 
-## How it works
+## What it does
 
-1. **Ingest** — reads all `.md` notes, splits into chunks, converts to vectors, stores in FAISS
-2. **Ask** — your question gets embedded, FAISS finds the most relevant chunks, DeepSeek answers using those chunks as context
+1. Read markdown notes from my study folder
+2. Split them into smaller chunks
+3. Turn those chunks into embeddings and store them in FAISS
+4. Retrieve the most relevant chunks for a question
+5. Send the question and retrieved context to DeepSeek
+6. Print the answer and the source note names
 
 ```
-Your question → embed → search FAISS → retrieve top 4 chunks → DeepSeek → answer
+Question -> embed -> search FAISS -> retrieve top 4 chunks -> DeepSeek -> answer
 ```
 
 ## Stack
 
-- **LangChain** — orchestration
-- **HuggingFace sentence-transformers** — local embeddings (no API cost)
-- **FAISS** — local vector store
-- **DeepSeek** — LLM for answers
+- LangChain for wiring the steps together
+- HuggingFace sentence-transformers for local embeddings
+- FAISS for local vector search
+- DeepSeek for answers
 
 ## Setup
 
@@ -31,20 +35,20 @@ cp .env.example .env
 ## Usage
 
 ```bash
-# build the index (run once, or when notes change)
+# build the index
 python ingest.py
 
 # ask a question
 python ask.py "what is CRISP-DM?"
 python ask.py "explain overfitting vs underfitting"
 
-# or interactive mode
+# interactive mode
 python ask.py
 ```
 
 ## Example
 
-```
+```text
 Q: what is the difference between a data lake and a data warehouse?
 
 A: A data warehouse stores structured, processed data with a schema defined
@@ -56,3 +60,9 @@ Sources:
   - Data-Analytics-Notes.md
   - 03-Data-Engineering-Theory.md
 ```
+
+## Limits
+
+This is a local learning project, not a production app.
+
+Right now it has no reranking, no evaluation set, no conversation memory, and no web interface.

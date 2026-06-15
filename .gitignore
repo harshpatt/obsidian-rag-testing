@@ -1,7 +1,7 @@
-# API keys — never commit this
+# API keys
 .env
 
-# FAISS index — built locally, not needed in repo
+# Local FAISS index
 index/
 
 # Python cache
